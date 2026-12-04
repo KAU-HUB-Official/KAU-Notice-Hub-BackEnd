@@ -488,3 +488,32 @@ def test_keyword_search_total_matches_reachable_pages(tmp_path: Path, monkeypatc
     seen = [n.id for p in range(1, 4) for n in page(p).items]
     assert len(seen) == 5
     assert len(set(seen)) == 5
+
+
+def test_typed_search_keeps_older_notice_with_all_words_within_candidate_limit(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """단어 하나만 걸린 최신 공지가 상한을 채워도, 검색어가 모두 본문에 든 공지는 남는다."""
+    import app.sqlite_repository as repo_module
+
+    monkeypatch.setattr(repo_module, "SEARCH_CANDIDATE_LIMIT", 3)
+    json_path = tmp_path / "notices.json"
+    db_path = tmp_path / "notices.db"
+    newer = [
+        {"id": f"n-{i}", "title": f"장학 안내 {i}", "content": "본문", "published_at": f"2026-11-{i + 1:02d}"}
+        for i in range(5)
+    ]
+    target = {
+        "id": "target",
+        "title": "교육 안내",
+        "content": "장학 설문지를 제출합니다.",
+        "published_at": "2026-03-01",
+    }
+    _write_json(json_path, [*newer, target])
+    ingest_json_snapshot(json_path=json_path, db_path=db_path)
+    repository = SqliteNoticeRepository(db_path)
+
+    result = asyncio.run(repository.search(NoticeSearchQuery(q="장학 설문지", typed=True)))
+
+    assert result.items[0].title == "교육 안내"
+    assert result.total == 3

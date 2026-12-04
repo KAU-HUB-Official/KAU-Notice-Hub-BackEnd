@@ -54,6 +54,7 @@ async def list_notices(
                 category=category,
                 department=department,
                 target=target,
+                typed=True,
                 page=parse_number(page, 1),
                 page_size=parse_number(pageSize, 20),
             )

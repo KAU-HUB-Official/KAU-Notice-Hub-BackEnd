@@ -66,7 +66,7 @@ def legacy_search(notices: list[Notice], query: NoticeSearchQuery) -> NoticeSear
         department=normalize_filter_value(query.department),
     )
 
-    ranked = rank_notices(filtered, query.q)
+    ranked = rank_notices(filtered, query.q, typed=query.typed)
     total = len(ranked)
     page_size = max(1, query.page_size)
     total_pages = max(1, ceil(total / page_size))

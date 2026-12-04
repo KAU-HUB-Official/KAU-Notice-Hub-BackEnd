@@ -18,6 +18,7 @@ class NoticeQuery:
     department: str | None = None
     # 적용 대상 필터(app/notice_labels.py). 목록 target과 챗봇 userGroup이 같은 값을 쓴다.
     target: str | None = None
+    typed: bool = False
     page: int | None = None
     page_size: int | None = None
 
@@ -56,6 +57,7 @@ class NoticeService:
                 category=query.category,
                 department=query.department,
                 target=query.target,
+                typed=query.typed,
                 page=page,
                 page_size=page_size,
             )

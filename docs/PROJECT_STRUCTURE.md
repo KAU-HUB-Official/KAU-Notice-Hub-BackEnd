@@ -92,6 +92,7 @@ FastAPI lifespan
 | `scripts/install_name_model.py` | 이름 마스킹 모델을 SHA-256 확인 후 `NAME_MODEL_DIR`에 설치 |
 | `scripts/refresh_markdown_content.py` | 옛 plain text 본문을 다시 받아 Markdown으로 재파싱 |
 | `scripts/refetch_failed_enrichment.py` | 본문 보강에 실패한 공지를 다시 읽어 원문이 달라졌으면 스냅샷에 반영 |
+| `scripts/split_merged_notices.py` | 제목만 같아 옛 공지에 합쳐진 공지를 다시 읽어 별도 공지로 되살림 |
 | `scripts/fix_stray_image_notices.py` | 다른 글 이미지가 섞인 공지 본문을 패치 파일로 교체 |
 
 ## 크롤러 구조

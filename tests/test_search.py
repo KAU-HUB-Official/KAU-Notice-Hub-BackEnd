@@ -124,3 +124,15 @@ def test_expand_search_terms_keeps_opposite_terms_apart() -> None:
 def test_recency_boost_ignores_impossible_calendar_date() -> None:
     # normalize_date는 YYYY-MM-DD 형식만 보므로 11월 31일 같은 날짜가 그대로 들어올 수 있다.
     assert recency_boost("2026-11-31", date(2026, 11, 21)) == 0
+
+
+def test_typed_search_ranks_body_match_above_partial_title_match() -> None:
+    title_only = make_notice("title", "현장실습 상담 안내", content="문의 바랍니다.")
+    in_body = make_notice("body", "합격자 사전교육", content="교육 전에 상담 설문지를 작성해 제출합니다.")
+
+    typed = rank_notices([title_only, in_body], "상담 설문지", today=date(2026, 4, 24), typed=True)
+    keywords = rank_notices([title_only, in_body], "상담 설문지", today=date(2026, 4, 24))
+
+    assert [item.notice.id for item in typed] == ["body", "title"]
+    # 챗봇 키워드 검색의 점수는 바뀌지 않는다.
+    assert [item.notice.id for item in keywords] == ["title", "body"]

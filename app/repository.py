@@ -26,6 +26,8 @@ class NoticeSearchQuery:
     category: str | None = None
     department: str | None = None
     target: str | None = None
+    # q가 사용자가 검색창에 친 말 그대로인지(app/search.py rank_notices의 typed). 챗봇 키워드 검색은 False다.
+    typed: bool = False
     page: int = 1
     page_size: int = 20
 

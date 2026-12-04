@@ -50,6 +50,12 @@ SEARCH_STOP_WORDS = {
 }
 
 
+# 사이트 검색창에만 쓰는 가산점(rank_notices의 typed_query). 제목 점수(7)가 커서, 검색어가 모두 본문에 든
+# 공지가 제목에 한 단어만 걸린 공지보다 뒤로 밀리는 것을 막는다.
+EXTRA_TERM_SCORE = 5  # 검색어를 둘째부터 하나 더 담을 때마다
+PHRASE_SCORE = 10  # 여러 단어 검색어가 그대로 이어서 나올 때
+
+
 @dataclass(frozen=True)
 class RankedNotice:
     notice: Notice
@@ -302,8 +308,12 @@ def score_by_groups(
     notice: Notice,
     groups: list[list[str]],
     today: date_cls | None = None,
+    typed_query: str | None = None,
 ) -> int:
-    """동의어 그룹 단위 점수. 그룹 내 어떤 동의어가 매칭되든 필드당 1회만 가산한다."""
+    """동의어 그룹 단위 점수. 그룹 내 어떤 동의어가 매칭되든 필드당 1회만 가산한다.
+
+    typed_query(공백·구두점을 뺀 검색어)를 주면 본문까지 검색어를 얼마나 담았는지도 가산한다.
+    """
     if not groups:
         return 0
 
@@ -315,9 +325,11 @@ def score_by_groups(
     full_text = build_search_text(notice)
 
     score = 0
+    matched_groups = 0
     for members in groups:
         if not any(member in full_text for member in members):
             continue
+        matched_groups += 1
         score += 1
         if any(member in title for member in members):
             score += 7
@@ -327,6 +339,11 @@ def score_by_groups(
             score += 2
         if any(member in content for member in members):
             score += 1
+
+    if typed_query and matched_groups > 1:
+        score += EXTRA_TERM_SCORE * (matched_groups - 1)
+        if typed_query in compact(full_text):
+            score += PHRASE_SCORE
 
     if score > 0 and notice.date:
         score += recency_boost(notice.date, today)
@@ -338,14 +355,22 @@ def rank_notices(
     notices: list[Notice],
     q: str | None = None,
     today: date_cls | None = None,
+    *,
+    typed: bool = False,
 ) -> list[RankedNotice]:
+    """관련도와 최신성으로 정렬한다. typed는 q가 사용자가 검색창에 친 말 그대로일 때 True.
+
+    챗봇은 LLM이 뽑은 키워드를 나열해 검색하므로 False로 둔다. "수강신청 학점"이 우연히 이어진
+    학점교류 공지가 수강신청 안내를 밀어낸다.
+    """
     # 후보 선정(_search_with_query)과 동일하게 동의어를 점수에 반영하되,
     # 그룹당 1회만 가산한다. 확장하지 않으면 "기말고사" 질의에서 "기말시험"
     # 공지가 점수 0으로 밀리고, 중복 가산하면 본문에 키워드가 여러 번 든
     # 오래된 공지가 최신 공지를 역전한다.
     groups = query_term_groups(q)
+    typed_query = compact(normalize_whitespace(q or "").lower()) if typed else None
     ranked = [
-        RankedNotice(notice=notice, score=score_by_groups(notice, groups, today))
+        RankedNotice(notice=notice, score=score_by_groups(notice, groups, today, typed_query))
         for notice in notices
     ]
     return sorted(

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, UTC
-from urllib.parse import urljoin, urlparse
+from urllib.parse import parse_qs, urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
@@ -68,7 +68,26 @@ class KAUCardNoticeParser(BaseParser):
                 }
             )
 
+        # 뒤쪽 페이지는 글 번호 순서가 뒤섞인 게시판이 있어 고정글이 걸리는 첫 페이지만 본다.
+        if parse_qs(urlparse(page_url).query).get("page", ["1"]) == ["1"]:
+            self._mark_pinned_items(deduped)
         return deduped
+
+    @staticmethod
+    def _mark_pinned_items(items: list[dict]) -> None:
+        """더 새로운 글(큰 seq)보다 위에 있는 글을 상시공지로 표시한다.
+
+        이 게시판들은 고정글과 일반글의 목록 HTML이 같아 글 번호로만 가려낼 수 있다.
+        """
+        newest_below = 0
+        for item in reversed(items):
+            match = re.search(r"[?&]seq=(\d+)", item["url"])
+            if not match:
+                continue
+            seq = int(match.group(1))
+            if seq < newest_below:
+                item["is_permanent_notice"] = True
+            newest_below = max(newest_below, seq)
 
     def parse_post_urls(self, html: str, page_url: str) -> list[str]:
         return [str(item["url"]) for item in self.parse_post_items(html, page_url)]

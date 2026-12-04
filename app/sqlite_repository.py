@@ -29,6 +29,7 @@ from app.search import (
     expand_search_terms,
     extract_search_terms,
     normalize_whitespace,
+    query_term_groups,
     rank_notices,
 )
 
@@ -137,6 +138,7 @@ def _search(conn: sqlite3.Connection, query: NoticeSearchQuery) -> NoticeSearchR
             where_clauses=where_clauses,
             params=params,
             q=query.q,
+            typed=query.typed,
             page=page,
             page_size=page_size,
         )
@@ -259,6 +261,7 @@ def _search_with_query(
     where_clauses: list[str],
     params: list[object],
     q: str,
+    typed: bool,
     page: int,
     page_size: int,
 ) -> tuple[list[Notice], int]:
@@ -289,6 +292,19 @@ def _search_with_query(
     filter_parts = [*where_clauses, candidate_clause]
     where_sql = " WHERE " + " AND ".join(filter_parts)
 
+    # 최신순으로만 상한까지 자르면 흔한 단어 하나만 걸린 최신 공지가 자리를 채워, 검색어가 모두 본문에 든
+    # 공지가 빠진다. 사이트 검색에서는 검색어를 많이 담은 공지부터 남긴다.
+    order_sql = ""
+    order_params: list[object] = []
+    if typed:
+        matches = [f"(n.searchable_compact LIKE ? {_LIKE_ESCAPE_CLAUSE})"]
+        order_params.append(_like_contains(compact_query))
+        for members in query_term_groups(q):
+            likes = [f"n.searchable_text LIKE ? {_LIKE_ESCAPE_CLAUSE}" for _ in members]
+            matches.append(f"({' OR '.join(likes)})")
+            order_params.extend(_like_contains(member) for member in members)
+        order_sql = f"{' + '.join(matches)} DESC, "
+
     rows = conn.execute(
         f"""
         SELECT id, title, content, url, category, department,
@@ -296,10 +312,10 @@ def _search_with_query(
                searchable_text, searchable_compact, content_markdown
         FROM notices n
         {where_sql}
-        ORDER BY published_at DESC, title ASC, id ASC
+        ORDER BY {order_sql}published_at DESC, title ASC, id ASC
         LIMIT ?
         """,
-        [*params, *candidate_params, SEARCH_CANDIDATE_LIMIT],
+        [*params, *candidate_params, *order_params, SEARCH_CANDIDATE_LIMIT],
     ).fetchall()
 
     candidates = _rows_to_notices(conn, rows)
@@ -311,8 +327,8 @@ def _search_with_query(
         terms=terms,
     )
 
-    ranked = rank_notices(matched, q)
-    # total은 실제로 순위를 매긴 결과 수다. 메모리 보호로 최신 SEARCH_CANDIDATE_LIMIT건만
+    ranked = rank_notices(matched, q, typed=typed)
+    # total은 실제로 순위를 매긴 결과 수다. 메모리 보호로 SEARCH_CANDIDATE_LIMIT건만
     # 후보로 읽으므로, SQL COUNT 전체를 total로 주면 상한 뒤쪽 페이지가 빈 목록이 된다.
     total = len(ranked)
     total_pages = max(1, ceil(total / page_size))

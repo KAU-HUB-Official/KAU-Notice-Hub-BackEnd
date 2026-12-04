@@ -46,16 +46,39 @@ def test_prune_stale_posts_removes_only_stale_general_notices() -> None:
     assert [post["id"] for post in result.posts] == ["recent", "permanent"]
 
 
-def test_title_duplicate_with_recent_source_meta_survives_pruning() -> None:
+def test_same_title_is_merged_only_when_posted_within_seven_days() -> None:
+    may = make_post("may", title="기말시험 기간 도서관 이용 안내", published_at="2026-05-21")
+    november = make_post("november", title="기말시험 기간 도서관 이용 안내", published_at="2026-11-20")
+    crosspost = make_post("crosspost", title="기말시험 기간  도서관 이용 안내", published_at="2026-11-27")
+
+    result = merge_posts_with_dedup([may], [november, crosspost])
+
+    assert result.title_dedup_removed == 1
+    assert [post["id"] for post in result.posts] == ["may", "november"]
+    assert "source_meta" not in result.posts[0]
+    assert [meta["original_url"] for meta in result.posts[1]["source_meta"]] == [
+        "https://example.com/november",
+        "https://example.com/crosspost",
+    ]
+
+
+def test_same_title_eight_days_apart_stays_separate() -> None:
+    first = make_post("first", title="같은 제목", published_at="2026-04-01")
+    second = make_post("second", title="같은 제목", published_at="2026-04-09")
+
+    result = merge_posts_with_dedup([], [first, second])
+
+    assert (len(result.posts), result.title_dedup_removed) == (2, 0)
+
+
+def test_new_round_replaces_last_year_notice_with_same_title() -> None:
     old_post = make_post("old", title="같은 제목", published_at="2024-04-30")
     recent_post = make_post("recent", title="같은 제목", published_at="2026-04-01")
 
     merge_result = merge_posts_with_dedup([old_post], [recent_post])
     prune_result = prune_stale_posts(merge_result.posts, current_date=TODAY)
 
-    assert merge_result.title_dedup_removed == 1
-    assert prune_result.stale_pruned == 0
-    assert [post["id"] for post in prune_result.posts] == ["old"]
+    assert [post["id"] for post in prune_result.posts] == ["recent"]
 
 
 def test_title_duplicate_with_permanent_source_meta_survives_pruning() -> None:

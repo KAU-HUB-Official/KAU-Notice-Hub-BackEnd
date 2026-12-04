@@ -4,11 +4,14 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
-from ..policies.notice_policy import should_prune_stale_notice
+from ..policies.notice_policy import parse_published_date, should_prune_stale_notice
 from ..services.url_normalizer import canonicalize_original_url
 from ..utils.logger import get_logger
 
 logger = get_logger("crawler.services.dedup_service")
+
+# 여러 게시판에 함께 올린 공지는 게시일이 거의 같다. 이보다 벌어지면 제목만 같은 다른 회차로 본다.
+TITLE_MERGE_MAX_DAYS = 7
 
 METADATA_ARRAY_FIELDS: tuple[str, ...] = (
     "source_name",
@@ -142,6 +145,14 @@ def _merge_title_duplicate(existing_post: dict, duplicate_post: dict) -> None:
     _merge_attachments(existing_post, duplicate_post)
 
 
+def posted_close_together(post: dict, other: dict) -> bool:
+    published = parse_published_date(post.get("published_at"))
+    other_published = parse_published_date(other.get("published_at"))
+    if published is None or other_published is None:
+        return False
+    return abs((published - other_published).days) <= TITLE_MERGE_MAX_DAYS
+
+
 def merge_posts_with_dedup(
     existing_posts: list[dict],
     new_posts: list[dict],
@@ -176,15 +187,19 @@ def merge_posts_with_dedup(
         )
 
     dedup_posts: list[dict] = []
-    title_to_index: dict[str, int] = {}
+    posts_by_title: dict[str, list[dict]] = {}
     title_dedup_removed = 0
 
-    # 제목이 동일한 공지는 1건으로 통합하고, 출처 메타는 배열로 누적한다.
+    # 제목이 같고 게시일이 가까운 공지는 1건으로 통합하고, 출처 메타는 배열로 누적한다.
     for post in url_dedup_posts:
         title_key = normalize_title_for_dedup(str(post.get("title") or ""))
-        if title_key and title_key in title_to_index:
+        same_title_posts = posts_by_title.setdefault(title_key, []) if title_key else []
+        existing_post = next(
+            (candidate for candidate in same_title_posts if posted_close_together(candidate, post)),
+            None,
+        )
+        if existing_post is not None:
             title_dedup_removed += 1
-            existing_post = dedup_posts[title_to_index[title_key]]
             _merge_title_duplicate(existing_post, post)
             logger.debug(
                 "제목 중복으로 메타 병합: title=%s, url=%s",
@@ -194,8 +209,7 @@ def merge_posts_with_dedup(
             continue
 
         dedup_posts.append(post)
-        if title_key:
-            title_to_index[title_key] = len(dedup_posts) - 1
+        same_title_posts.append(post)
 
     return MergeResult(
         posts=dedup_posts,

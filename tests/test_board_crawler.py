@@ -221,6 +221,43 @@ def test_crawl_board_stops_before_since_and_reports_board() -> None:
     }
 
 
+def test_old_posts_pinned_on_top_do_not_hide_newer_posts_below() -> None:
+    # 소프트웨어학과: 고정 표시가 없는 2022·2020년 글 두 건 아래에 최근 공지가 이어진다.
+    dates = {
+        "https://example.com/new": "2026-10-19",
+        "https://example.com/pinned-2022": "2022-11-22",
+        "https://example.com/pinned-2020": "2020-10-19",
+        "https://example.com/below": "2026-03-13",
+        "https://example.com/old-1": "2022-10-03",
+        "https://example.com/old-2": "2022-10-02",
+        "https://example.com/old-3": "2022-10-01",
+        "https://example.com/old-4": "2022-09-30",
+    }
+    fetched_pages: list[int] = []
+    fetched_details: list[str] = []
+    adapter = make_adapter(
+        items_by_page={
+            1: [{"url": url, "is_permanent_notice": False} for url in dates],
+            2: [{"url": "https://example.com/older", "is_permanent_notice": False}],
+        },
+        posts_by_url={url: make_post(url, published_at=day) for url, day in dates.items()},
+        fetched_pages=fetched_pages,
+        fetched_details=fetched_details,
+    )
+
+    posts, _failed_items, report = crawl_board(
+        BOARD, max_pages=0, adapter=adapter, known_urls=set(), since=SINCE
+    )
+
+    assert [post["original_url"] for post in posts] == [
+        "https://example.com/new",
+        "https://example.com/below",
+    ]
+    assert (report.stop_reason, fetched_pages) == (STOP_SINCE_REACHED, [1])
+    # 오래된 공지가 3건 이어지면 남은 글은 읽지 않는다.
+    assert "https://example.com/old-4" not in fetched_details
+
+
 @pytest.mark.parametrize(
     "second_page, reason",
     [

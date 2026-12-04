@@ -31,6 +31,9 @@ STOP_ROBOTS_DISALLOWED = "robots_disallowed"
 STOP_NO_NEW_ITEMS = "no_new_items"  # 목록의 일반공지가 모두 이미 아는 URL
 STOP_PAGE_LIMIT = "page_limit"  # --max-pages 상한 도달
 
+# 오래된 글이 고정 표시 없이 목록 위쪽에 걸린 게시판이 있어, 한 건만 보고 멈추지 않는다.
+STALE_STREAK_TO_STOP = 3
+
 
 def _board_label(board: dict[str, Any]) -> str:
     name = str(board.get("name") or board.get("key") or "").strip()
@@ -548,8 +551,11 @@ def crawl_board(
             new_general_count,
         )
 
-        stop_board = False
+        # 기간을 넘긴 일반공지가 이어진 건수. 사이에 최근 공지가 나오면 다시 센다.
+        stale_streak = 0
         for detail_item in ordered_page_items:
+            if stale_streak >= STALE_STREAK_TO_STOP:
+                break
             detail_url = str(detail_item["url"])
 
             if detail_url in seen_for_board:
@@ -566,27 +572,18 @@ def crawl_board(
                         report=report,
                         since=since,
                     )
-                if _evaluate_known_item_policy(
+                is_stale = _evaluate_known_item_policy(
                     board,
                     detail_item,
                     known_posts_by_url=known_posts,
                     since=since,
-                ):
-                    logger.info(
-                        "수집 종료 | 게시판=%s | 사유=기존 %s | 페이지=%s | url=%s",
-                        board_label,
-                        recent_stop_reason(since),
-                        page,
-                        detail_url,
-                    )
-                    report.stop_reason = STOP_SINCE_REACHED
-                    stop_board = True
-                    break
+                )
+                stale_streak = stale_streak + 1 if is_stale else 0
                 continue
 
             seen_for_board.add(detail_url)
             failed_before = len(failed_items)
-            post, should_stop = _parse_detail_item(
+            post, is_stale = _parse_detail_item(
                 board,
                 detail_item,
                 adapter=adapter,
@@ -602,17 +599,19 @@ def crawl_board(
                 posts.append(post)
                 if recheck is not None:
                     recheck.done_urls.add(post["original_url"])
-            if should_stop:
-                logger.info(
-                    "수집 종료 | 게시판=%s | 사유=%s | 페이지=%s | url=%s",
-                    board_label,
-                    recent_stop_reason(since),
-                    page,
-                    detail_url,
-                )
-                report.stop_reason = STOP_SINCE_REACHED
-                stop_board = True
-                break
+            stale_streak = stale_streak + 1 if is_stale else 0
+
+        # 페이지가 오래된 공지로 끝났으면 다음 페이지는 더 오래된 공지다.
+        stop_board = stale_streak > 0
+        if stop_board:
+            logger.info(
+                "수집 종료 | 게시판=%s | 사유=%s | 페이지=%s | url=%s",
+                board_label,
+                recent_stop_reason(since),
+                page,
+                detail_url,
+            )
+            report.stop_reason = STOP_SINCE_REACHED
 
         if stop_board or stop_after_page:
             if stop_after_page and not stop_board:

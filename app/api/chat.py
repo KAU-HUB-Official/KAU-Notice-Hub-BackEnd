@@ -36,6 +36,7 @@ def _query_from_body(body: ChatRequestBody) -> NoticeQuery:
         category=body.category,
         department=body.department,
         target=normalize_target(body.userGroup),
+        channel=body.channel,
     )
 
 

@@ -74,6 +74,9 @@ class ChatRequestBody(BaseModel):
     # 클라이언트가 대화 시작 시 발급해 같은 대화의 매 요청에 함께 보내는 식별자.
     # 서버 로깅이 켜져 있을 때만 이 값으로 턴을 세션에 묶어 저장한다(없으면 저장 안 함).
     sessionId: str | None = None
+    # 공지를 보여 줄 화면. "maha"면 공모전 대상 5개 사이트 출처만 검색한다(Notice Hub에서 숨긴
+    # 채널K·학생역량관리시스템·교외 공지 포함). 없거나 다른 값이면 Notice Hub 기준이다.
+    channel: str | None = None
 
     model_config = ConfigDict(extra="ignore")
 

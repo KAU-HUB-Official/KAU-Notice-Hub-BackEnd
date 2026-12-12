@@ -11,6 +11,10 @@ app/classification.py
 
 분류값은 사람이 수동 저장하는 값이 아니라 `app/classification.py`의 결정적 함수로 계산한다. SQLite 경로에서는 `app/ingest.py`가 JSON 스냅샷을 DB로 옮길 때 `audience_group`, 대표 `source_group`, 전체 `source_groups`를 계산해 저장한다. JSON fallback 경로에서는 요청 시점에 같은 함수를 사용해 계산한다.
 
+## 화면별 공지 범위
+
+분류보다 먼저, 공지를 보여 줄 화면(`channel`)에 맞는 공지만 남긴다. KAU Notice Hub(기본)는 부기장 마하 전용 출처(채널K·학생역량관리시스템·대학일자리플러스센터 교외 공지사항)로만 수집된 공지를 숨기고, 부기장 마하(`channel=maha`)는 공모전 대상 5개 사이트 출처가 있는 공지만 본다. 아래 facet은 Notice Hub 기준이다. 규칙과 출처 목록은 [API_SPEC.md](API_SPEC.md#화면별-공지-범위).
+
 ## 대상자 대분류
 
 노출 순서:

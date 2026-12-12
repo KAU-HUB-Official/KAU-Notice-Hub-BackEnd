@@ -92,7 +92,7 @@
 - 공통 `requests.Session` 사용
 - `REQUEST_TIMEOUT_SECONDS=15`
 - 요청 간 랜덤 지연(`REQUEST_DELAY_SECONDS=(0.5, 1.2)`)
-- robots 기본 준수 (`kau_career`만 예외)
+- robots 기본 준수 (`career.kau.ac.kr`, `scm.kau.ac.kr`만 예외)
 - `--max-pages 0`은 페이지 상한 없이 최근성 정책으로 자동 중단
 - `--max-pages N`은 보드별 최대 N페이지까지만 순회하며, `min_pages`가 있으면 더 큰 값을 사용
 - `max_posts`는 현재 상세 수집 상한으로 직접 사용되지 않으며, 일부 보드의 페이지 단위(`page_unit`) 설정에 활용

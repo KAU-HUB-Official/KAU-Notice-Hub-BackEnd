@@ -34,6 +34,9 @@ from ..config import (
     GRADBUS_NOTICE_LIST_URL,
     LMS_BASE_URL,
     LMS_NOTICE_LIST_URL,
+    SCM_BASE_URL,
+    SCM_PROGRAM_LIST_URL,
+    SCM_RESPECT_ROBOTS,
 )
 from ..parsers.kau_admission_parser import KAUAdmissionParser
 from ..parsers.kau_amtc_parser import KAUAMTCParser
@@ -45,7 +48,9 @@ from ..parsers.kau_ctl_parser import KAUCTLParser
 from ..parsers.kau_ftc_parser import KAUFTCParser
 from ..parsers.kau_library_parser import KAULibraryParser
 from ..parsers.kau_lms_parser import KAULMSParser
+from ..parsers.kau_news_parser import KAUNewsParser
 from ..parsers.kau_official_parser import KAUOfficialParser
+from ..parsers.kau_program_parser import KAUProgramParser
 from ..parsers.kau_research_parser import KAUResearchParser
 from ..services.board_crawler import BoardAdapter, DetailFetchResult
 
@@ -64,6 +69,8 @@ class ClientRegistry:
     community_php: dict[str, KAUCommunityPHPClient]
     lms: KAULMSClient
     asbt: KAUASBTClient
+    # 학생역량관리시스템. 대학일자리센터와 같은 업체 솔루션이라 같은 클라이언트를 쓴다.
+    scm: KAUCareerClient
 
     def close(self) -> None:
         for client in (
@@ -78,6 +85,7 @@ class ClientRegistry:
             self.amtc,
             self.lms,
             self.asbt,
+            self.scm,
         ):
             client.session.close()
         for client in self.community_php.values():
@@ -120,6 +128,11 @@ def build_clients() -> ClientRegistry:
         asbt=KAUASBTClient(
             base_url=ASBT_BASE_URL,
             notice_list_url=ASBT_NOTICE_LIST_URL,
+        ),
+        scm=KAUCareerClient(
+            base_url=SCM_BASE_URL,
+            notice_list_url=SCM_PROGRAM_LIST_URL,
+            respect_robots=SCM_RESPECT_ROBOTS,
         ),
     )
 
@@ -165,6 +178,17 @@ def _resolve_community_client(
     return client
 
 
+def _resolve_career_client(board_or_url: dict[str, Any] | str, *, clients: ClientRegistry) -> KAUCareerClient:
+    """대학일자리센터 계열 게시판의 클라이언트. 학생역량관리시스템 주소면 scm 클라이언트를 쓴다."""
+    if isinstance(board_or_url, dict):
+        url = str(board_or_url.get("base_url") or board_or_url.get("list_url") or "")
+    else:
+        url = board_or_url
+    if urlparse(url).netloc.lower() == urlparse(SCM_BASE_URL).netloc.lower():
+        return clients.scm
+    return clients.career
+
+
 def build_board_adapters(clients: ClientRegistry) -> dict[str, BoardAdapter]:
     return {
         "kau_official": BoardAdapter(
@@ -191,17 +215,68 @@ def build_board_adapters(clients: ClientRegistry) -> dict[str, BoardAdapter]:
             parser_factory=lambda board: KAUCareerParser(
                 source_name=board["source_name"],
                 source_type=board["source_type"],
+                category_fallback=board.get("category"),
             ),
-            build_list_page_url=lambda board, page: clients.career.build_notice_list_url(page),
-            fetch_list_html=lambda board, page: clients.career.fetch_notice_list(page),
+            build_list_page_url=lambda board, page: _resolve_career_client(
+                board, clients=clients
+            ).build_notice_list_url(page, list_url=board["list_url"]),
+            fetch_list_html=lambda board, page: _resolve_career_client(
+                board, clients=clients
+            ).fetch_notice_list(page, list_url=board["list_url"]),
             fetch_detail=lambda board, detail_url: DetailFetchResult(
-                html=clients.career.fetch_notice_detail(detail_url),
+                html=_resolve_career_client(board, clients=clients).fetch_notice_detail(
+                    detail_url, referer=board["list_url"]
+                ),
                 failure_reason="request_failed",
             ),
-            can_fetch=clients.career.can_fetch,
+            can_fetch=lambda url: _resolve_career_client(url, clients=clients).can_fetch(url),
             check_robots_on_list=True,
             check_robots_on_detail=True,
             min_pages_field="min_pages",
+        ),
+        "kau_program": BoardAdapter(
+            parser_factory=lambda board: KAUProgramParser(
+                source_name=board["source_name"],
+                source_type=board["source_type"],
+                category_fallback=board.get("category") or board.get("name"),
+            ),
+            build_list_page_url=lambda board, page: _resolve_career_client(
+                board, clients=clients
+            ).build_program_list_url(page, list_url=board["list_url"]),
+            fetch_list_html=lambda board, page: _resolve_career_client(
+                board, clients=clients
+            ).fetch_program_list(page, list_url=board["list_url"]),
+            fetch_detail=lambda board, detail_url: DetailFetchResult(
+                html=_resolve_career_client(board, clients=clients).fetch_notice_detail(
+                    detail_url, referer=board["list_url"]
+                ),
+                failure_reason="request_failed",
+            ),
+            can_fetch=lambda url: _resolve_career_client(url, clients=clients).can_fetch(url),
+            check_robots_on_list=True,
+            check_robots_on_detail=True,
+        ),
+        "kau_news": BoardAdapter(
+            parser_factory=lambda board: KAUNewsParser(
+                source_name=board["source_name"],
+                source_type=board["source_type"],
+                category_fallback=board.get("category") or board.get("name"),
+            ),
+            build_list_page_url=lambda board, page: _resolve_community_client(
+                board,
+                clients=clients,
+            ).build_notice_list_url(code=board["code"], page=page, list_url=board["list_url"]),
+            fetch_list_html=lambda board, page: _resolve_community_client(
+                board,
+                clients=clients,
+            ).fetch_notice_list(code=board["code"], page=page, list_url=board["list_url"]),
+            fetch_detail=lambda board, detail_url: DetailFetchResult(
+                html=_resolve_community_client(
+                    board,
+                    clients=clients,
+                ).fetch_notice_detail(detail_url, referer=board["list_url"]),
+                failure_reason="request_failed",
+            ),
         ),
         "kau_college": BoardAdapter(
             parser_factory=lambda board: KAUCollegeParser(

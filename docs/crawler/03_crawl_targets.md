@@ -2,7 +2,7 @@
 
 ## 대상 게시판 목록 (`NOTICE_BOARDS`)
 
-현재 기본 설정 기준 총 69개 게시판을 수집 대상으로 등록합니다.
+현재 기본 설정 기준 총 80개 게시판(부기장 마하 전용 11개 포함)을 수집 대상으로 등록합니다.
 
 | key | 게시판명 | 홈페이지 분류 | board_type | 목록 URL | 식별값 |
 | --- | --- | --- | --- | --- | --- |
@@ -75,11 +75,32 @@
 | life_notice | 평생교육원 공지사항 | college 계열 | kau_college | http://college.kau.ac.kr/web/pages/gc11101b.do | `site_flag=life_www`, `bbs_id=0120`, `mnu_id=gc11101b` |
 | lms_notice | LMS 공지사항 | LMS | kau_lms_ubboard | https://lms.kau.ac.kr/mod/ubboard/view.php?id=55398 | `id=55398` |
 | asbt_notice | 첨단분야 부트캠프사업단 공지사항 | 부트캠프 사업단 | kau_asbt | https://asbt.kau.ac.kr/customer/notice.php | `code=notice` |
+| kaunews_news | 채널K 교내뉴스 | 채널K (마하 전용) | kau_news | https://kaunews.kau.ac.kr/pages/news.php | `code=s1101` |
+| kaunews_people | 채널K 피플 | 채널K (마하 전용) | kau_news | https://kaunews.kau.ac.kr/pages/people.php | `code=s1201` |
+| kaunews_research | 채널K 연구성과 | 채널K (마하 전용) | kau_news | https://kaunews.kau.ac.kr/pages/research.php | `code=s1501` |
+| kaunews_event | 채널K 행사 | 채널K (마하 전용) | kau_news | https://kaunews.kau.ac.kr/pages/event.php | `code=s1601` |
+| kaunews_fund | 채널K 발전기금 | 채널K (마하 전용) | kau_news | https://kaunews.kau.ac.kr/pages/fund.php | `code=s1401` |
+| kaunews_hakbosa | 채널K 학보사 | 채널K (마하 전용) | kau_news | https://kaunews.kau.ac.kr/pages/hakbosa.php | `code=s1801` |
+| job_external_notice | 대학일자리센터 교외 공지사항 | 대학일자리센터 (마하 전용) | kau_career | https://career.kau.ac.kr/ko/community/notice2 | `min_pages=2` |
+| scm_notice | 학생역량관리시스템 공지사항 | 학생역량관리시스템 (마하 전용) | kau_career | https://scm.kau.ac.kr/ko/guide/notice | 없음 |
+| scm_promotion | 학생역량관리시스템 홍보게시판 | 학생역량관리시스템 (마하 전용) | kau_career | https://scm.kau.ac.kr/ko/guide/notige | 없음 |
+| scm_job | 학생역량관리시스템 취업자료실 | 학생역량관리시스템 (마하 전용) | kau_career | https://scm.kau.ac.kr/ko/guide/job | 없음 |
+| scm_program | 학생역량관리시스템 비교과 프로그램 | 학생역량관리시스템 (마하 전용) | kau_program | https://scm.kau.ac.kr/ko/program/all | 최신순 `list/0/{page}?sort=date` |
+
+마하 전용 게시판은 KAU Notice Hub 목록·필터·챗봇에서 숨기고 부기장 마하(`channel=maha`)에서만 쓴다([API_SPEC.md](../API_SPEC.md#화면별-공지-범위)). 넣지 않은 곳과 이유:
+
+- 채널K `언론에서 본 항대`: 외부 기사 링크만 있고 본문이 없다. `뉴스레터`: 12건, 본문이 이미지다.
+- 대학일자리센터 `채용정보`: 사람인·잡코리아 모음 글이라 금방 지난 정보가 된다.
+- 대학일자리센터 `프로그램`: 학생역량관리시스템 비교과 프로그램과 같은 목록(같은 글 번호)이다.
+
+비교과 프로그램은 작성일이 없어 첫 회차 시작일을 게시일로 쓰고, 운영 부서·역량 분류·모집 대상·일정·문의처를 본문 앞에 목록으로 붙인다. 목록은 회차마다 한 줄이라 같은 프로그램이 여러 번 나와 URL로 한 번만 받는다.
 
 ## 도메인 그룹
 
 - 공식홈: `kau.ac.kr`
 - 대학일자리센터: `career.kau.ac.kr`
+- 채널K(교내뉴스): `kaunews.kau.ac.kr`
+- 학생역량관리시스템: `scm.kau.ac.kr` (대학일자리센터와 같은 업체 솔루션)
 - college 계열: `college.kau.ac.kr` 42종
 - 카드형 학과/대학 계열: `aisw.kau.ac.kr`, `ai.kau.ac.kr`, `com.kau.ac.kr`, `eae.kau.ac.kr`, `sse.kau.ac.kr`, `ict.kau.ac.kr`, `sw.kau.ac.kr`, `ave.kau.ac.kr` 8종
 - 산학협력단: `research.kau.ac.kr`
@@ -97,5 +118,6 @@
 ## robots 정책 처리
 
 - 기본 정책: 사이트별 `robots.txt` 준수
-- 예외 정책: `kau_career`는 사용자 요청으로 robots 검사 비활성화(`respect_robots=False`)
+- 예외 정책: `career.kau.ac.kr`(`kau_career`)는 사용자 요청으로 robots 검사 비활성화(`respect_robots=False`)
+- 예외 정책: `scm.kau.ac.kr`(학생역량관리시스템) robots.txt는 루트 외 전체를 막지만, 공모전 주최(AI 교육 혁신 TF)가 로그인 없이 보이는 게시판 수집을 허락해(2026-12-12) robots 검사를 끈다(`SCM_RESPECT_ROBOTS=False`). 로그인이 필요한 페이지는 수집하지 않는다
 - `job_notice`는 1페이지 고유 URL이 적은 경우를 보완하기 위해 `min_pages=2`를 적용

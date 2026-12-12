@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from app.crawler.config import HUB_HIDDEN_SOURCE_NAMES, MAHA_SOURCE_NAMES
 from app.schemas import Notice
 
 
@@ -166,6 +167,22 @@ def get_notice_source_names(notice: Notice | dict[str, Any]) -> list[str]:
 
     fallback = normalize_facet_value(_field(notice, "source"))
     return unique_preserve_order([*from_list, fallback] if fallback else from_list)
+
+
+# 공지를 보여 줄 화면. 기본(None·"hub")은 Notice Hub, "maha"는 부기장 마하(공모전 출품 챗봇)다.
+MAHA_CHANNEL = "maha"
+
+
+def is_maha_channel(channel: str | None) -> bool:
+    return (channel or "").strip().lower() == MAHA_CHANNEL
+
+
+def is_visible_in_channel(notice: Notice | dict[str, Any], channel: str | None) -> bool:
+    """Notice Hub는 마하 전용 출처로만 수집된 공지를 숨기고, 마하는 5개 대상 사이트 출처만 본다."""
+    sources = get_notice_source_names(notice)
+    if is_maha_channel(channel):
+        return any(source in MAHA_SOURCE_NAMES for source in sources)
+    return not sources or any(source not in HUB_HIDDEN_SOURCE_NAMES for source in sources)
 
 
 def normalize_source_input(source: str | list[str] | None) -> list[str]:

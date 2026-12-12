@@ -23,18 +23,19 @@ class KAUCommunityPHPClient(BaseClient):
         )
         self.notice_list_url = notice_list_url
 
-    def build_notice_list_url(self, *, code: str, page: int = 1) -> str:
+    def build_notice_list_url(self, *, code: str, page: int = 1, list_url: str | None = None) -> str:
+        """list_url은 한 사이트에 게시판 페이지가 여럿일 때(채널K) 게시판별 목록 주소다."""
         params = {
             "searchkey": "",
             "searchvalue": "",
             "code": code,
             "page": page,
         }
-        return f"{self.notice_list_url}?{urlencode(params)}"
+        return f"{list_url or self.notice_list_url}?{urlencode(params)}"
 
-    def fetch_notice_list(self, *, code: str, page: int = 1) -> str | None:
-        page_url = self.build_notice_list_url(code=code, page=page)
-        return self.get(page_url, referer=self.notice_list_url)
+    def fetch_notice_list(self, *, code: str, page: int = 1, list_url: str | None = None) -> str | None:
+        page_url = self.build_notice_list_url(code=code, page=page, list_url=list_url)
+        return self.get(page_url, referer=list_url or self.notice_list_url)
 
-    def fetch_notice_detail(self, detail_url: str) -> str | None:
-        return self.get(detail_url, referer=self.notice_list_url)
+    def fetch_notice_detail(self, detail_url: str, *, referer: str | None = None) -> str | None:
+        return self.get(detail_url, referer=referer or self.notice_list_url)

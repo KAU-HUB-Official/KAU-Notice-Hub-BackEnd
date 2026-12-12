@@ -35,6 +35,15 @@ LMS_BASE_URL = "https://lms.kau.ac.kr"
 LMS_NOTICE_LIST_URL = "https://lms.kau.ac.kr/mod/ubboard/view.php?id=55398"
 ASBT_BASE_URL = "https://asbt.kau.ac.kr"
 ASBT_NOTICE_LIST_URL = "https://asbt.kau.ac.kr/customer/notice.php"
+# 부기장 마하(공모전 출품 챗봇) 전용 수집 대상. Notice Hub 화면과 챗봇에서는 숨긴다(app/classification.py).
+KAUNEWS_BASE_URL = "https://kaunews.kau.ac.kr"
+CAREER_EXTERNAL_NOTICE_LIST_URL = "https://career.kau.ac.kr/ko/community/notice2"
+# 학생역량관리시스템은 대학일자리플러스센터와 같은 업체 솔루션이라 게시판 구조가 같다.
+SCM_BASE_URL = "https://scm.kau.ac.kr"
+SCM_PROGRAM_LIST_URL = "https://scm.kau.ac.kr/ko/program/all"
+# scm.kau.ac.kr robots.txt는 루트 외 전체를 막는다. 공모전 주최(AI 교육 혁신 TF)가 로그인 없이
+# 보이는 게시판 수집을 허락해(2026-12-12) robots 검사를 끈다.
+SCM_RESPECT_ROBOTS = False
 
 SOURCE_NAME = "한국항공대학교 공식 홈페이지"
 SOURCE_TYPE = "university_official_notice"
@@ -94,6 +103,12 @@ LMS_SOURCE_NAME = "한국항공대학교 LMS 공지사항"
 LMS_SOURCE_TYPE = "university_lms_notice"
 ASBT_SOURCE_NAME = "한국항공대학교 첨단분야 부트캠프사업단"
 ASBT_SOURCE_TYPE = "university_asbt_notice"
+KAUNEWS_SOURCE_NAME = "한국항공대학교 채널K"
+KAUNEWS_SOURCE_TYPE = "university_kaunews"
+CAREER_EXTERNAL_SOURCE_NAME = "한국항공대학교 대학일자리플러스센터 교외 공지사항"
+CAREER_EXTERNAL_SOURCE_TYPE = "university_career_external_notice"
+SCM_SOURCE_NAME = "한국항공대학교 학생역량관리시스템"
+SCM_SOURCE_TYPE = "university_scm"
 
 USER_AGENT = (
     "Mozilla/5.0 (compatible; KAU-Notice-Crawler/1.0; +https://kau.ac.kr)"
@@ -189,6 +204,35 @@ def _card_notice_board(
         "max_posts": DEFAULT_POSTS_PER_BOARD,
         "source_name": _source_name(label),
         "source_type": _source_type(key),
+    }
+
+
+def _kaunews_board(*, key: str, label: str, page: str, code: str) -> dict:
+    return {
+        "key": key,
+        "name": f"채널K {label}",
+        "category": label,
+        "board_type": "kau_news",
+        "list_url": f"{KAUNEWS_BASE_URL}/pages/{page}.php",
+        "base_url": KAUNEWS_BASE_URL,
+        "code": code,
+        "max_posts": DEFAULT_POSTS_PER_BOARD,
+        "source_name": KAUNEWS_SOURCE_NAME,
+        "source_type": KAUNEWS_SOURCE_TYPE,
+    }
+
+
+def _scm_board(*, key: str, label: str, path: str) -> dict:
+    return {
+        "key": key,
+        "name": f"학생역량관리시스템 {label}",
+        "category": label,
+        "board_type": "kau_career",
+        "list_url": f"{SCM_BASE_URL}{path}",
+        "base_url": SCM_BASE_URL,
+        "max_posts": DEFAULT_POSTS_PER_BOARD,
+        "source_name": SCM_SOURCE_NAME,
+        "source_type": SCM_SOURCE_TYPE,
     }
 
 
@@ -877,7 +921,57 @@ NOTICE_BOARDS = [
         "source_name": ASBT_SOURCE_NAME,
         "source_type": ASBT_SOURCE_TYPE,
     },
+    # ---- 부기장 마하 전용 (Notice Hub에서는 숨김) ----
+    # 채널K '언론에서 본 항대'(외부 기사 링크만 있음)와 '뉴스레터'는 본문이 없어 넣지 않는다.
+    _kaunews_board(key="kaunews_news", label="교내뉴스", page="news", code="s1101"),
+    _kaunews_board(key="kaunews_people", label="피플", page="people", code="s1201"),
+    _kaunews_board(key="kaunews_research", label="연구성과", page="research", code="s1501"),
+    _kaunews_board(key="kaunews_event", label="행사", page="event", code="s1601"),
+    _kaunews_board(key="kaunews_fund", label="발전기금", page="fund", code="s1401"),
+    _kaunews_board(key="kaunews_hakbosa", label="학보사", page="hakbosa", code="s1801"),
+    {
+        "key": "job_external_notice",
+        "name": "대학일자리센터 교외 공지사항",
+        "board_type": "kau_career",
+        "list_url": CAREER_EXTERNAL_NOTICE_LIST_URL,
+        "min_pages": 2,
+        "max_posts": DEFAULT_POSTS_PER_BOARD,
+        "source_name": CAREER_EXTERNAL_SOURCE_NAME,
+        "source_type": CAREER_EXTERNAL_SOURCE_TYPE,
+    },
+    # 대학일자리센터 '채용정보'는 사람인·잡코리아 모음 글이라 넣지 않는다. 대학일자리센터
+    # '프로그램'은 학생역량관리시스템 비교과 프로그램과 같은 목록(같은 글 번호)이라 따로 받지 않는다.
+    _scm_board(key="scm_notice", label="공지사항", path="/ko/guide/notice"),
+    _scm_board(key="scm_promotion", label="홍보게시판", path="/ko/guide/notige"),
+    _scm_board(key="scm_job", label="취업자료실", path="/ko/guide/job"),
+    {
+        "key": "scm_program",
+        "name": "학생역량관리시스템 비교과 프로그램",
+        "category": "비교과 프로그램",
+        "board_type": "kau_program",
+        "list_url": SCM_PROGRAM_LIST_URL,
+        "base_url": SCM_BASE_URL,
+        "max_posts": DEFAULT_POSTS_PER_BOARD,
+        "source_name": SCM_SOURCE_NAME,
+        "source_type": SCM_SOURCE_TYPE,
+    },
 ]
+
+# Notice Hub 목록·필터·챗봇에서 숨기는 출처. 이 출처로만 수집된 공지는 마하(channel=maha)에서만 보인다.
+HUB_HIDDEN_SOURCE_NAMES = frozenset(
+    {KAUNEWS_SOURCE_NAME, CAREER_EXTERNAL_SOURCE_NAME, SCM_SOURCE_NAME}
+)
+# 부기장 마하가 검색하는 출처: 공모전 대상 5개 사이트(kau·kaunews·scm·career·research).
+MAHA_SOURCE_NAMES = frozenset(
+    {
+        SOURCE_NAME,
+        KAUNEWS_SOURCE_NAME,
+        SCM_SOURCE_NAME,
+        CAREER_SOURCE_NAME,
+        CAREER_EXTERNAL_SOURCE_NAME,
+        RESEARCH_SOURCE_NAME,
+    }
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 OUTPUT_DIR = PROJECT_ROOT / "data"

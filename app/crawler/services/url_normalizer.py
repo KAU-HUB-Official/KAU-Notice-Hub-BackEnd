@@ -45,6 +45,22 @@ def canonicalize_original_url(url: str) -> str:
     ):
         return urlunparse((scheme, netloc, path.rstrip("/"), "", "", ""))
 
+    # 대학일자리센터 교외 공지·학생역량관리시스템(같은 업체 솔루션) 상세 URL:
+    #   /ko/community/notice2/view/{id}?p=1
+    #   /ko/guide/job/view/{id}?p=2, /ko/program/all/view/{id}
+    # 쿼리(p 등)를 지운다.
+    if (
+        host.endswith("career.kau.ac.kr") and path.startswith("/ko/community/notice2/view/")
+    ) or (host.endswith("scm.kau.ac.kr") and path.startswith("/ko/") and "/view/" in path):
+        return urlunparse((scheme, netloc, path.rstrip("/"), "", "", ""))
+
+    # 채널K(kaunews.kau.ac.kr) 기사 상세 URL:
+    #   /pages/news.php?...&code=s1101&page=1&selstrdate=&selenddate=&mode=read&seq=NNNN
+    if host.endswith("kaunews.kau.ac.kr") and path.startswith("/pages/") and path.endswith(".php"):
+        compact = _compact_php_read_url(scheme, netloc, path, parsed.query)
+        if compact is not None:
+            return compact
+
     # college.kau.ac.kr 공지 상세 URL:
     #   /web/pages/gc63585b.do?...&bbsId=0123&nttId=NNNN
     # 중복에 영향 없는 쿼리 파라미터는 제거한다.

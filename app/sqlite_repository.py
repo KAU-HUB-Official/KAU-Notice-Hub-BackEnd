@@ -11,9 +11,11 @@ from app.classification import (
     classify_notice_audience,
     classify_notice_source_groups,
     get_clean_categories,
+    is_maha_channel,
     normalize_filter_value,
     should_use_source_filter,
 )
+from app.crawler.config import HUB_HIDDEN_SOURCE_NAMES, MAHA_SOURCE_NAMES
 from app.config import get_settings
 from app.db import connect, initialize_schema
 from app.normalize import normalize_content_markdown
@@ -42,6 +44,30 @@ _SOURCE_DELIMITER = "\x1f"
 # notice_facets_cache stores None (no filter) for audience/source_group as this
 # empty-string sentinel, since the keys are NOT NULL TEXT primary-key columns.
 _FACET_CACHE_NULL = ""
+
+
+def _channel_clause(channel: str | None) -> tuple[str, list[object]]:
+    """공지를 보여 줄 화면 조건(app/classification.py is_visible_in_channel과 같은 규칙).
+
+    Notice Hub는 마하 전용 출처로만 수집된 공지를 빼고, 마하는 5개 대상 사이트 출처가 하나라도
+    있는 공지만 남긴다. facet은 캐시가 Notice Hub 기준 하나라 늘 Notice Hub 조건으로 만든다.
+    """
+    if is_maha_channel(channel):
+        names = sorted(MAHA_SOURCE_NAMES)
+        marks = ", ".join("?" for _ in names)
+        return (
+            "EXISTS(SELECT 1 FROM notice_sources cs WHERE cs.notice_id = n.id "
+            f"AND cs.source_name IN ({marks}))",
+            list(names),
+        )
+    names = sorted(HUB_HIDDEN_SOURCE_NAMES)
+    marks = ", ".join("?" for _ in names)
+    return (
+        "(NOT EXISTS(SELECT 1 FROM notice_sources cs WHERE cs.notice_id = n.id) "
+        "OR EXISTS(SELECT 1 FROM notice_sources cs WHERE cs.notice_id = n.id "
+        f"AND cs.source_name NOT IN ({marks})))",
+        list(names),
+    )
 
 
 def _facet_cache_key(value: str | None) -> str:
@@ -127,6 +153,7 @@ def _search(conn: sqlite3.Connection, query: NoticeSearchQuery) -> NoticeSearchR
         category=category,
         department=department,
         target=target,
+        channel=query.channel,
     )
 
     page_size = max(1, query.page_size)
@@ -165,8 +192,12 @@ def _append_group_filters(
     *,
     audience: str | None,
     source_group: str | None,
+    channel: str | None = None,
 ) -> None:
-    """대상 그룹·출처 그룹 조건을 붙인다. 본 검색과 facet 집계가 같은 조건을 쓴다."""
+    """화면·대상 그룹·출처 그룹 조건을 붙인다. 본 검색과 facet 집계가 같은 조건을 쓴다."""
+    channel_sql, channel_params = _channel_clause(channel)
+    clauses.append(channel_sql)
+    params.extend(channel_params)
     if audience:
         clauses.append("n.audience_group = ?")
         params.append(audience)
@@ -186,10 +217,13 @@ def _build_main_where(
     category: str | None,
     department: str | None,
     target: str | None,
+    channel: str | None = None,
 ) -> tuple[list[str], list[object]]:
     clauses: list[str] = []
     params: list[object] = []
-    _append_group_filters(clauses, params, audience=audience, source_group=source_group)
+    _append_group_filters(
+        clauses, params, audience=audience, source_group=source_group, channel=channel
+    )
     if source:
         clauses.append(
             "EXISTS(SELECT 1 FROM notice_sources s "
@@ -542,8 +576,9 @@ def build_and_store_facets(conn: sqlite3.Connection) -> None:
     present_audiences = [
         row[0]
         for row in conn.execute(
-            "SELECT DISTINCT audience_group FROM notices "
-            "WHERE audience_group IS NOT NULL"
+            "SELECT DISTINCT n.audience_group FROM notices n "
+            f"WHERE n.audience_group IS NOT NULL AND {_channel_clause(None)[0]}",
+            _channel_clause(None)[1],
         ).fetchall()
         if row[0]
     ]
@@ -585,8 +620,11 @@ def build_and_store_facets(conn: sqlite3.Connection) -> None:
 def _query_audience_groups(conn: sqlite3.Connection) -> list[str]:
     from app.classification import AUDIENCE_GROUP_ORDER
 
+    channel_sql, channel_params = _channel_clause(None)
     rows = conn.execute(
-        "SELECT DISTINCT audience_group FROM notices WHERE audience_group IS NOT NULL"
+        "SELECT DISTINCT n.audience_group FROM notices n "
+        f"WHERE n.audience_group IS NOT NULL AND {channel_sql}",
+        channel_params,
     ).fetchall()
     present = {row[0] for row in rows if row[0]}
     return [group for group in AUDIENCE_GROUP_ORDER if group in present]
@@ -595,19 +633,26 @@ def _query_audience_groups(conn: sqlite3.Connection) -> list[str]:
 def _query_source_groups(conn: sqlite3.Connection, audience: str | None) -> list[str]:
     from app.classification import SOURCE_GROUP_ORDER, ordered_by_known_groups
 
+    channel_sql, channel_params = _channel_clause(None)
     if audience:
         rows = conn.execute(
-            """
+            f"""
             SELECT DISTINCT sg.source_group
             FROM notice_source_groups sg
             JOIN notices n ON n.id = sg.notice_id
-            WHERE n.audience_group = ?
+            WHERE n.audience_group = ? AND {channel_sql}
             """,
-            (audience,),
+            (audience, *channel_params),
         ).fetchall()
     else:
         rows = conn.execute(
-            "SELECT DISTINCT source_group FROM notice_source_groups"
+            f"""
+            SELECT DISTINCT sg.source_group
+            FROM notice_source_groups sg
+            JOIN notices n ON n.id = sg.notice_id
+            WHERE {channel_sql}
+            """,
+            channel_params,
         ).fetchall()
     present = [row[0] for row in rows if row[0]]
     return ordered_by_known_groups(present, SOURCE_GROUP_ORDER)

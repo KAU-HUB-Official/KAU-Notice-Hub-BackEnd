@@ -118,7 +118,7 @@
 
 ## 자주 보는 케이스
 
-- `kau_career`: robots 예외 정책이 적용되어 robots 차단 없이 수집
+- `kau_career`: robots 예외 정책이 적용되어 robots 차단 없이 수집(`career.kau.ac.kr`, `scm.kau.ac.kr` 모두)
 - 이미지 중심 본문: 기본값은 이미지 fallback 문자열 저장. 본문 보강이 켜져 있으면 본문 이미지에서 텍스트 추출 후 `content` 교체 시도
 - 동영상 중심 본문: 기본값은 동영상 fallback 문자열 저장. 현재 본문 보강 대상은 아니며 URL/제목 수준의 최소 정보만 보존
 - 첨부파일만 있는 본문: 기본값은 첨부파일명 기반 fallback 문자열 저장. 본문 보강이 켜져 있으면 이미지/HWP/HWPX 첨부에서 텍스트 추출 후 `content` 교체 시도

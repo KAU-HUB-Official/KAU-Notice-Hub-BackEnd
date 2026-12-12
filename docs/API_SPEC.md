@@ -353,13 +353,25 @@ MVP는 `status`만 반환해도 된다.
 | `category`    | string         | 아니오 | category 필터                                      |
 | `department`  | string         | 아니오 | department 필터                                    |
 | `target`      | string         | 아니오 | 적용 대상 필터. [적용 대상 라벨](#적용-대상-라벨) 참고 |
+| `channel`     | string         | 아니오 | 공지를 보여 줄 화면. 없거나 `maha`가 아니면 Notice Hub. [화면별 공지 범위](#화면별-공지-범위) 참고 |
 | `page`        | string/integer | 아니오 | 페이지 번호. 잘못된 값은 `1`로 보정                |
 | `pageSize`    | string/integer | 아니오 | 페이지 크기. 잘못된 값은 `20`으로 보정, 최대 `100` |
+
+#### 화면별 공지 범위
+
+같은 공지 DB를 KAU Notice Hub와 부기장 마하(공모전 출품 챗봇)가 함께 쓴다. 구현은 `app/classification.py`의 `is_visible_in_channel`과 `app/sqlite_repository.py`의 `_channel_clause`.
+
+| `channel` | 보이는 공지 |
+| --- | --- |
+| 없음·`hub`·그 밖의 값 | 마하 전용 출처(`한국항공대학교 채널K`, `한국항공대학교 학생역량관리시스템`, `한국항공대학교 대학일자리플러스센터 교외 공지사항`)로만 수집된 공지를 뺀 전체 |
+| `maha` | 공모전 대상 5개 사이트 출처(`한국항공대학교 공식 홈페이지`, 채널K, 학생역량관리시스템, 대학일자리플러스센터, 대학일자리플러스센터 교외 공지사항, `한국항공대학교 산학협력단`)가 하나라도 있는 공지 |
+
+출처 목록은 `app/crawler/config.py`의 `HUB_HIDDEN_SOURCE_NAMES`, `MAHA_SOURCE_NAMES`. facet은 `channel`과 무관하게 Notice Hub 기준으로 계산한다. 공지 상세(`GET /api/notices/{id}`)는 화면을 가리지 않는다.
 
 #### 필터 적용 순서
 
 1. 전체 공지 로드
-2. `audience` 필터 적용
+2. `channel`에 맞는 공지만 남김, `audience` 필터 적용
 3. 사용 가능한 `sourceGroups` 계산
 4. 선택된 대분류에서 유효한 경우에만 `group` 필터 적용
 5. `source` 필터 허용 여부 판단
@@ -617,10 +629,13 @@ interface ChatRequestBody {
   department?: string;
   userGroup?: string; // 선택. 사용자가 고른 공지 대상. 목록 target과 같은 5개 값
   sessionId?: string; // 선택. 세션 로깅이 켜진 경우에만 사용 (아래 참고)
+  channel?: string; // 선택. "maha"면 부기장 마하 범위로 검색. 목록 channel과 같은 규칙
 }
 ```
 
 `userGroup`은 `학부재학생`, `신입생·편입생`, `일반대학원생`, `특수대학원생`, `교직원·기타` 중 하나다. 주면 챗봇이 찾는 공지 후보(검색과, 검색 결과가 없을 때의 최신 공지)를 [적용 대상 라벨](#적용-대상-라벨) 규칙으로 거른다. 라벨 없는 공지는 거르지 않는다. 답변 프롬프트에는 넣지 않는다. 모르는 값이나 빈 값은 필터 없음으로 보고 400으로 막지 않는다. 세션 로깅이 켜져 있으면 user·assistant 턴 모두 `user_group`에 남는다.
+
+`channel`은 검색 후보(검색과, 검색 결과가 없을 때의 최신 공지)에 [화면별 공지 범위](#화면별-공지-범위)를 건다. 없으면 Notice Hub 범위다.
 
 `sessionId`는 선택 필드다. 클라이언트가 대화 시작 시 한 번 발급(예: UUID)해 같은 대화의 매 `/api/chat`·`/api/chat/stream` 요청에 함께 보낸다. 서버에서 `CHAT_LOGGING_ENABLED=true`이고 요청에 `sessionId`가 있을 때만, 평가셋·챗봇 개선용으로 각 턴(사용자 질문 / LLM 답변)을 별도 SQLite 파일(`CHAT_LOG_DB_PATH`, 운영 notice DB와 분리)에 append 저장한다. 저장은 응답 전송과 분리된 백그라운드에서 best-effort로 수행되며, 실패해도 응답에는 영향을 주지 않는다. `sessionId`가 없거나 로깅이 꺼져 있으면 아무것도 저장하지 않으며 응답 형태도 동일하다(비파괴적). 응답 본문에는 로깅 관련 필드가 추가되지 않는다.
 

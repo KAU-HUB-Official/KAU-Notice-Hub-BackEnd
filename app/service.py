@@ -19,6 +19,8 @@ class NoticeQuery:
     # 적용 대상 필터(app/notice_labels.py). 목록 target과 챗봇 userGroup이 같은 값을 쓴다.
     target: str | None = None
     typed: bool = False
+    # None·"hub"는 Notice Hub, "maha"는 부기장 마하(app/classification.py is_visible_in_channel).
+    channel: str | None = None
     page: int | None = None
     page_size: int | None = None
 
@@ -58,6 +60,7 @@ class NoticeService:
                 department=query.department,
                 target=query.target,
                 typed=query.typed,
+                channel=query.channel,
                 page=page,
                 page_size=page_size,
             )

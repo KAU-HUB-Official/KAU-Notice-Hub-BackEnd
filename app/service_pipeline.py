@@ -15,6 +15,7 @@ from app.classification import (
     get_all_source_groups,
     get_all_sources,
     get_clean_categories,
+    is_visible_in_channel,
     normalize_filter_value,
     should_use_source_filter,
 )
@@ -35,6 +36,8 @@ def enrich_notice_groups(notice: Notice) -> Notice:
 
 
 def legacy_search(notices: list[Notice], query: NoticeSearchQuery) -> NoticeSearchResult:
+    # 목록·facet 모두 이 화면(channel)에 보이는 공지로만 만든다.
+    notices = [notice for notice in notices if is_visible_in_channel(notice, query.channel)]
     audience_filtered = filter_by_audience_group(notices, query.audience_group)
     source_groups = get_all_source_groups(audience_filtered)
     normalized_source_group = normalize_filter_value(query.source_group)

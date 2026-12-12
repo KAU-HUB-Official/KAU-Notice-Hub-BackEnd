@@ -26,6 +26,7 @@ from typing import Any
 
 import requests
 
+from app.crawler.config import HUB_HIDDEN_SOURCE_NAMES, NOTICE_BOARDS
 from app.notice_labels import FRESHMEN, label_url_key, load_notice_labels
 from app.privacy import mask_personal_identifiers
 
@@ -63,6 +64,11 @@ SCHOOL = {
     "it_notice", "museum_notice", "admission_notice", "library_notice", "ctl_notice", "lms_notice",
 }
 
+# 부기장 마하 전용 게시판(채널K 기사·비교과 프로그램·교외 공지)은 라벨을 붙이지 않는다. 학과 게시판
+# 규칙에 맞지 않고, 라벨이 없으면 어느 대상에서나 보이며, 이 글들 때문에 LLM을 부르지 않는다.
+UNLABELED_BOARDS = frozenset(
+    board["key"] for board in NOTICE_BOARDS if board["source_name"] in HUB_HIDDEN_SOURCE_NAMES
+)
 _DEPT_TITLE = re.compile(
     r"대학원|석사|박사|신입생|새내기|신\s*[·•ㆍ.]?\s*편입|편입생|입학|채용|교직원|교원|교수|연수|누구나|일반인|외부|시민"
 )
@@ -452,7 +458,7 @@ def label_unlabeled_notices(
 
     for notice in notices_from_snapshot(json_path):
         key = label_url_key(notice.url)
-        if key is None or key in known or key in seen:
+        if key is None or key in known or key in seen or notice.board in UNLABELED_BOARDS:
             continue
         seen.add(key)
         candidates += 1

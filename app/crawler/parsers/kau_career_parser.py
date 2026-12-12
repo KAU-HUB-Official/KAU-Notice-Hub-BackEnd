@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, UTC
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
@@ -15,6 +15,7 @@ class KAUCareerParser(BaseParser):
     """
     한국항공대학교 대학일자리플러스센터(취업공지) 파서.
 
+    같은 업체 솔루션인 학생역량관리시스템 게시판(공지사항·홍보게시판·취업자료실)도 이 파서를 쓴다.
     HTML 구조가 변경되면 이 파일의 selector를 수정한다.
     """
 
@@ -23,9 +24,11 @@ class KAUCareerParser(BaseParser):
         *,
         source_name: str = CAREER_SOURCE_NAME,
         source_type: str = CAREER_SOURCE_TYPE,
+        category_fallback: str | None = None,
     ) -> None:
         self.source_name = source_name
         self.source_type = source_type
+        self.category_fallback = category_fallback
 
     def parse_post_items(self, html: str, page_url: str) -> list[dict]:
         soup = BeautifulSoup(html, "html.parser")
@@ -60,9 +63,11 @@ class KAUCareerParser(BaseParser):
             )
 
         if not items:
-            for link in soup.select("a[href*='/view/'][href*='/ko/community/notice']"):
+            # 목록 주소 바로 아래 /view/ 글만 본다(메뉴·배너의 다른 게시판 링크 제외).
+            list_path = urlparse(page_url).path.split("/list/", 1)[0].rstrip("/")
+            for link in soup.select("a[href*='/view/']"):
                 href = (link.get("href") or "").strip()
-                if href:
+                if href and urlparse(urljoin(page_url, href)).path.startswith(f"{list_path}/view/"):
                     items.append(
                         {
                             "url": urljoin(page_url, href),
@@ -154,7 +159,7 @@ class KAUCareerParser(BaseParser):
             if text:
                 return text
 
-        return None
+        return self.category_fallback
 
     def _extract_attachments(self, soup: BeautifulSoup, detail_url: str) -> list[dict]:
         attachments: list[dict] = []

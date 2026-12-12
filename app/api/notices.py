@@ -40,6 +40,7 @@ async def list_notices(
     category: str | None = None,
     department: str | None = None,
     target: str | None = None,
+    channel: str | None = None,
     page: str | None = Query(default=None),
     pageSize: str | None = Query(default=None),
     service: NoticeService = Depends(get_notice_service),
@@ -55,6 +56,7 @@ async def list_notices(
                 department=department,
                 target=target,
                 typed=True,
+                channel=channel,
                 page=parse_number(page, 1),
                 page_size=parse_number(pageSize, 20),
             )

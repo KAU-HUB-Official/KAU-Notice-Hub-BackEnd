@@ -55,6 +55,10 @@ SEARCH_STOP_WORDS = {
 EXTRA_TERM_SCORE = 5  # 검색어를 둘째부터 하나 더 담을 때마다
 PHRASE_SCORE = 10  # 여러 단어 검색어가 그대로 이어서 나올 때
 
+# 이 글자 수 이상인 검색어는 띄어쓰기가 달라도 같은 말로 본다("겨울계절학기" = "겨울 계절학기").
+# 짧은 검색어까지 그러면 "학과 제안"이 "과제"에 걸리는 식으로 이웃한 단어끼리 잘못 이어진다.
+SPACING_INSENSITIVE_MIN_LENGTH = 4
+
 
 @dataclass(frozen=True)
 class RankedNotice:
@@ -304,6 +308,19 @@ def query_term_groups(q: str | None) -> list[list[str]]:
     return groups
 
 
+def _contains_any(text: str, members: list[str]) -> bool:
+    """검색어(동의어 포함) 중 하나라도 text에 있는지 본다. 긴 검색어는 띄어쓰기를 무시하고도 찾는다."""
+    if any(member in text for member in members):
+        return True
+    compact_members = [
+        joined for joined in map(compact, members) if len(joined) >= SPACING_INSENSITIVE_MIN_LENGTH
+    ]
+    if not compact_members:
+        return False
+    compact_text = compact(text)
+    return any(member in compact_text for member in compact_members)
+
+
 def score_by_groups(
     notice: Notice,
     groups: list[list[str]],
@@ -327,17 +344,17 @@ def score_by_groups(
     score = 0
     matched_groups = 0
     for members in groups:
-        if not any(member in full_text for member in members):
+        if not _contains_any(full_text, members):
             continue
         matched_groups += 1
         score += 1
-        if any(member in title for member in members):
+        if _contains_any(title, members):
             score += 7
         if any(member in tags for member in members):
             score += 3
         if any(member in source or member in category for member in members):
             score += 2
-        if any(member in content for member in members):
+        if _contains_any(content, members):
             score += 1
 
     if typed_query and matched_groups > 1:

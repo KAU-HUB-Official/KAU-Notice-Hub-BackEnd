@@ -136,3 +136,20 @@ def test_typed_search_ranks_body_match_above_partial_title_match() -> None:
     assert [item.notice.id for item in typed] == ["body", "title"]
     # 챗봇 키워드 검색의 점수는 바뀌지 않는다.
     assert [item.notice.id for item in keywords] == ["title", "body"]
+
+
+def test_rank_notices_ignores_spacing_of_long_terms() -> None:
+    """검색어를 붙여 써도 제목에 띄어 쓴 공지가 제목 점수를 받는다(2026-12-15 챗봇 실패 사례)."""
+    answer = make_notice("answer", "[2026학년도 동계] 겨울 계절학기 실시 안내", content="수업기간: 12월 28일부터")
+    other = make_notice("other", "우수 수업 수기 공모전 개최 안내", content="수업 수기를 모집합니다.")
+
+    for query in ("겨울계절학기 수업 시작", "겨울 계절학기 수업 시작"):
+        ranked = rank_notices([other, answer], query, today=date(2026, 4, 24))
+        assert [item.notice.id for item in ranked] == ["answer", "other"], query
+
+
+def test_rank_notices_keeps_spacing_for_short_terms() -> None:
+    """짧은 검색어는 이웃한 두 단어에 걸치지 않는다. "학과 제안"은 "과제"가 아니다."""
+    across = make_notice("across", "학과 제안 접수")
+
+    assert rank_notices([across], "과제", today=date(2026, 4, 24))[0].score == 0
